@@ -19,4 +19,5 @@ Kısacası projemiz, temel Python komutları kullanılarak hazırlanmış bir MA
 Proje Ekibi
 -Sueda Çetin
 -İrem Ceran
+-Nazan Ülgüt
 
