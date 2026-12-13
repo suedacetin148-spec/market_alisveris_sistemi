@@ -15,3 +15,6 @@ Program ayrıca:
 Projenin amacı:Market alışverişini kolaylaştırmak, toplam tutarı ve indirim miktarını otomatik hesaplamak.
 
 Kısacası projemiz, temel Python komutları kullanılarak hazırlanmış bir MARKET OTOMASYONU projesidir.
+
+Proje Ekibi
+-Sueda Çetin
