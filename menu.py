@@ -1,5 +1,5 @@
 """ana menu işlemleri
-Kullanıcı seçimlerini jontrol eder
+Kullanıcı seçimlerini kontrol eder
 """
 
 import time
