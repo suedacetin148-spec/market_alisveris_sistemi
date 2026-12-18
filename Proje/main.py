@@ -10,4 +10,3 @@ market = Market()
 menu = Menu(market)
 
 menu.main()
-   
