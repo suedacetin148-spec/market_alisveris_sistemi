@@ -11,6 +11,8 @@ Program ayrıca:
 -Sepetteki ürünleri listeleme,
 -En pahalı ve en ucuz ürünü bulma,
 -Alışveriş fişi oluşturma işlemleri yapmaktadır.
+-Stok kontrol etme.
+-Kritik stok olup olmadığını belirleme.
 
 Projenin amacı:Market alışverişini kolaylaştırmak, toplam tutarı ve indirim miktarını otomatik hesaplamak.
 
