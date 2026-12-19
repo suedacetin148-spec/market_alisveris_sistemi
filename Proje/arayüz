@@ -1,0 +1,729 @@
+
+from flask import Flask, render_template_string, request, redirect, url_for
+from market import Market
+from stok import Stok
+
+app = Flask(__name__)
+
+# Market ve stok sınıflarını kullanıyoruz.
+market = Market()
+stok = Stok(market, kritik_sinir=2)
+
+
+HTML = """
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>Market Yönetim Sistemi</title>
+
+<style>
+body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    background: #f1f5f2;
+    color: #26382d;
+}
+
+header {
+    background: #176b45;
+    color: white;
+    padding: 25px;
+    text-align: center;
+}
+
+.container {
+    width: 90%;
+    max-width: 1100px;
+    margin: 30px auto;
+}
+
+.cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 15px;
+    margin-bottom: 25px;
+}
+
+.card, .panel {
+    background: white;
+    padding: 20px;
+    border-radius: 12px;
+    box-shadow: 0 3px 10px #00000010;
+}
+
+.card h3 {
+    color: #176b45;
+}
+
+.panel {
+    margin-bottom: 25px;
+}
+
+input {
+    padding: 11px;
+    border: 1px solid #ccc;
+    border-radius: 7px;
+    margin: 5px;
+    max-width: 180px;
+}
+
+button {
+    padding: 11px 16px;
+    background: #176b45;
+    color: white;
+    border: none;
+    border-radius: 7px;
+    cursor: pointer;
+    margin: 5px;
+}
+
+button:hover {
+    background: #104c30;
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+th, td {
+    padding: 13px;
+    text-align: left;
+    border-bottom: 1px solid #ddd;
+}
+
+th {
+    background: #e5f2e9;
+}
+
+.critical {
+    color: #d97706;
+    font-weight: bold;
+}
+
+.out {
+    color: #dc2626;
+    font-weight: bold;
+}
+
+.message {
+    background: #e5f2e9;
+    padding: 13px;
+    border-radius: 7px;
+    margin-bottom: 15px;
+}
+
+.search {
+    width: 90%;
+    max-width: 300px;
+}
+
+a {
+    color: #176b45;
+}
+
+@media(max-width:600px) {
+    .container {
+        width: 95%;
+    }
+
+    table {
+        font-size: 12px;
+    }
+
+    th, td {
+        padding: 7px;
+    }
+}
+</style>
+</head>
+
+<body>
+
+<header>
+    <h1>MARKET YONETIM SISTEMI</h1>
+    <p>Urun ve stok takip paneli</p>
+</header>
+
+<div class="container">
+
+{% if mesaj %}
+<div class="message">{{ mesaj }}</div>
+{% endif %}
+
+<!-- GENEL BILGILER -->
+
+<div class="cards">
+
+    <div class="card">
+        <h3>Urun Cesidi</h3>
+        <h2>{{ urun_sayisi }}</h2>
+    </div>
+
+    <div class="card">
+        <h3>Toplam Stok</h3>
+        <h2>{{ toplam_stok }} Adet</h2>
+    </div>
+
+    <div class="card">
+        <h3>Sepet Toplami</h3>
+        <h2>{{ "%.2f"|format(toplam) }} TL</h2>
+    </div>
+
+    <div class="card">
+        <h3>Kritik Stok</h3>
+        <h2>{{ kritik_sayi }} Urun</h2>
+    </div>
+
+</div>
+
+
+<!-- URUN EKLEME -->
+
+<div class="panel">
+
+    <h2>Urun Ekleme</h2>
+
+    <form action="/ekle" method="POST">
+
+        <input type="text"
+               name="ad"
+               placeholder="Urun adi"
+               required>
+
+        <input type="number"
+               name="fiyat"
+               placeholder="Fiyat (TL)"
+               min="0.01"
+               step="0.01"
+               required>
+
+        <input type="number"
+               name="adet"
+               placeholder="Urun adedi"
+               min="0"
+               required>
+
+        <button type="submit">Urun Ekle</button>
+
+    </form>
+
+</div>
+
+
+<!-- URUN LISTESI -->
+
+<div class="panel">
+
+    <h2>Urun Listesi</h2>
+
+    <input class="search"
+           type="text"
+           id="arama"
+           placeholder="Urun ara...">
+
+    <br><br>
+
+    <table id="urunTablosu">
+
+        <tr>
+            <th>Urun Adi</th>
+            <th>Fiyat</th>
+            <th>Adet</th>
+            <th>Toplam</th>
+            <th>Islem</th>
+        </tr>
+
+        {% for urun in urunler %}
+
+        <tr>
+
+            <td>{{ urun["ad"] }}</td>
+
+            <td>{{ "%.2f"|format(urun["fiyat"]) }} TL</td>
+
+            <td>
+
+                {% if urun["adet"] == 0 %}
+
+                    <span class="out">Stokta Yok</span>
+
+                {% elif urun["adet"] <= kritik_sinir %}
+
+                    <span class="critical">
+                        {{ urun["adet"] }} Adet - Kritik
+                    </span>
+
+                {% else %}
+
+                    {{ urun["adet"] }} Adet
+
+                {% endif %}
+
+            </td>
+
+            <td>
+                {{ "%.2f"|format(urun["fiyat"] * urun["adet"]) }} TL
+            </td>
+
+            <td>
+
+                <form action="/sil" method="POST">
+
+                    <input type="hidden"
+                           name="ad"
+                           value="{{ urun['ad'] }}">
+
+                    <button type="submit">Sil</button>
+
+                </form>
+
+            </td>
+
+        </tr>
+
+        {% endfor %}
+
+    </table>
+
+    {% if not urunler %}
+        <p>Sepette urun bulunmuyor.</p>
+    {% endif %}
+
+</div>
+
+
+<!-- URUN GUNCELLEME -->
+
+<div class="panel">
+
+    <h2>Urun Guncelleme</h2>
+
+    <form action="/guncelle" method="POST">
+
+        <input type="text"
+               name="ad"
+               placeholder="Urun adi"
+               required>
+
+        <input type="number"
+               name="fiyat"
+               placeholder="Yeni fiyat"
+               min="0.01"
+               step="0.01">
+
+        <input type="number"
+               name="adet"
+               placeholder="Yeni adet"
+               min="0">
+
+        <button type="submit">Guncelle</button>
+
+    </form>
+
+    <p>Fiyat veya adet alanlarindan birini ya da ikisini doldurabilirsin.</p>
+
+</div>
+
+
+<!-- STOK YONETIMI -->
+
+<div class="panel">
+
+    <h2>Stok Yonetimi</h2>
+
+    <form action="/stok_guncelle" method="POST">
+
+        <input type="text"
+               name="ad"
+               placeholder="Urun adi"
+               required>
+
+        <input type="number"
+               name="adet"
+               placeholder="Yeni stok miktari"
+               min="0"
+               required>
+
+        <button type="submit">Stok Guncelle</button>
+
+    </form>
+
+    <h3>Stok Durumu</h3>
+
+    {% for urun in urunler %}
+
+        <p>
+            {{ urun["ad"] }} :
+
+            {% if urun["adet"] == 0 %}
+
+                <span class="out">Stokta Yok</span>
+
+            {% elif urun["adet"] <= kritik_sinir %}
+
+                <span class="critical">
+                    {{ urun["adet"] }} Adet - Kritik Stok
+                </span>
+
+            {% else %}
+
+                {{ urun["adet"] }} Adet
+
+            {% endif %}
+        </p>
+
+    {% endfor %}
+
+    <h3>Stoksuz Urunler</h3>
+
+    {% if stoksuz_urunler %}
+
+        {% for urun in stoksuz_urunler %}
+            <p class="out">{{ urun["ad"] }}</p>
+        {% endfor %}
+
+    {% else %}
+
+        <p>Stokta olmayan urun yok.</p>
+
+    {% endif %}
+
+</div>
+
+
+<!-- ALISVERIS OZETI -->
+
+<div class="panel">
+
+    <h2>Alisveris Ozeti</h2>
+
+    <p>Ara Toplam:
+        {{ "%.2f"|format(toplam) }} TL
+    </p>
+
+    <p>Indirim:
+        {{ "%.2f"|format(indirim) }} TL
+    </p>
+
+    <h2>
+        Odenecek Tutar:
+        {{ "%.2f"|format(odenecek) }} TL
+    </h2>
+
+    <form action="/fis" method="GET">
+        <button type="submit">Alisveris Fisini Goruntule</button>
+    </form>
+
+    <form action="/temizle" method="POST"
+          onsubmit="return confirm('Sepeti temizlemek istiyor musunuz?')">
+        <button type="submit">Sepeti Temizle</button>
+    </form>
+
+</div>
+
+</div>
+
+
+<script>
+
+// Urun arama islemi
+
+document.getElementById("arama").addEventListener("keyup", function() {
+
+    let aranan = this.value.toLocaleLowerCase("tr-TR");
+
+    let satirlar = document.querySelectorAll("#urunTablosu tr");
+
+    satirlar.forEach(function(satir, index) {
+
+        if (index === 0) return;
+
+        let urunAdi = satir.cells[0].textContent.toLocaleLowerCase("tr-TR");
+
+        satir.style.display =
+            urunAdi.includes(aranan) ? "" : "none";
+
+    });
+
+});
+
+</script>
+
+</body>
+</html>
+"""
+
+
+# ANA SAYFA
+
+@app.route("/")
+def ana_sayfa():
+
+    toplam = market.toplam_hesapla()
+    indirim = market.indirim_hesapla(toplam)
+
+    kritik_sayi = sum(
+        1 for urun in market.urunler
+        if 0 < urun["adet"] <= stok.kritik_sinir
+    )
+
+    stoksuz = [
+        urun for urun in market.urunler
+        if urun["adet"] == 0
+    ]
+
+    return render_template_string(
+        HTML,
+        urunler=market.urunler,
+        urun_sayisi=len(market.urunler),
+        toplam_stok=sum(
+            urun["adet"] for urun in market.urunler
+        ),
+        toplam=toplam,
+        indirim=indirim,
+        odenecek=toplam-indirim,
+        kritik_sayi=kritik_sayi,
+        kritik_sinir=stok.kritik_sinir,
+        stoksuz_urunler=stoksuz,
+        mesaj=request.args.get("mesaj", "")
+    )
+
+
+# URUN EKLEME
+
+@app.route("/ekle", methods=["POST"])
+def urun_ekle():
+
+    try:
+        ad = request.form["ad"].strip()
+        fiyat = float(request.form["fiyat"])
+        adet = int(request.form["adet"])
+
+        if not ad or fiyat <= 0 or adet < 0:
+            raise ValueError
+
+        market.urunler.append({
+            "ad": ad,
+            "fiyat": fiyat,
+            "adet": adet
+        })
+
+        mesaj = "Urun basariyla eklendi."
+
+    except ValueError:
+        mesaj = "Hatali bilgi girdiniz."
+
+    return redirect(url_for("ana_sayfa", mesaj=mesaj))
+
+
+# URUN SILME
+
+@app.route("/sil", methods=["POST"])
+def urun_sil():
+
+    ad = request.form["ad"]
+
+    for urun in market.urunler:
+
+        if urun["ad"] == ad:
+
+            market.urunler.remove(urun)
+            mesaj = "Urun silindi."
+            break
+
+    else:
+        mesaj = "Urun bulunamadi."
+
+    return redirect(url_for("ana_sayfa", mesaj=mesaj))
+
+
+# URUN GUNCELLEME
+
+@app.route("/guncelle", methods=["POST"])
+def urun_guncelle():
+
+    ad = request.form["ad"].strip().lower()
+    fiyat = request.form.get("fiyat", "").strip()
+    adet = request.form.get("adet", "").strip()
+
+    if not fiyat and not adet:
+        return redirect(url_for(
+            "ana_sayfa",
+            mesaj="En az bir guncelleme bilgisi giriniz."
+        ))
+
+    try:
+
+        yeni_fiyat = float(fiyat) if fiyat else None
+        yeni_adet = int(adet) if adet else None
+
+        if yeni_fiyat is not None and yeni_fiyat <= 0:
+            raise ValueError
+
+        if yeni_adet is not None and yeni_adet < 0:
+            raise ValueError
+
+        for urun in market.urunler:
+
+            if urun["ad"].lower() == ad:
+
+                if yeni_fiyat is not None:
+                    urun["fiyat"] = yeni_fiyat
+
+                if yeni_adet is not None:
+                    urun["adet"] = yeni_adet
+
+                return redirect(url_for(
+                    "ana_sayfa",
+                    mesaj="Urun basariyla guncellendi."
+                ))
+
+        mesaj = "Urun bulunamadi."
+
+    except ValueError:
+        mesaj = "Gecersiz fiyat veya adet girdiniz."
+
+    return redirect(url_for("ana_sayfa", mesaj=mesaj))
+
+
+# STOK GUNCELLEME
+
+@app.route("/stok_guncelle", methods=["POST"])
+def stok_guncelle():
+
+    ad = request.form["ad"].strip().lower()
+
+    try:
+        adet = int(request.form["adet"])
+
+        if adet < 0:
+            raise ValueError
+
+        for urun in market.urunler:
+
+            if urun["ad"].lower() == ad:
+
+                urun["adet"] = adet
+
+                mesaj = "Stok miktari guncellendi."
+                break
+
+        else:
+            mesaj = "Urun bulunamadi."
+
+    except ValueError:
+        mesaj = "Gecerli bir stok miktari giriniz."
+
+    return redirect(url_for("ana_sayfa", mesaj=mesaj))
+
+
+# SEPETI TEMIZLEME
+
+@app.route("/temizle", methods=["POST"])
+def sepet_temizle():
+
+    market.urunler.clear()
+
+    return redirect(url_for(
+        "ana_sayfa",
+        mesaj="Sepet temizlendi."
+    ))
+
+
+# ALISVERIS FISI
+
+@app.route("/fis")
+def fis():
+
+    toplam = market.toplam_hesapla()
+    indirim = market.indirim_hesapla(toplam)
+    odenecek = toplam - indirim
+
+    fis_html = """
+    <html>
+    <head>
+    <meta charset="UTF-8">
+    <title>Alisveris Fisi</title>
+    <style>
+    body {
+        font-family: Arial;
+        max-width: 600px;
+        margin: 40px auto;
+        padding: 20px;
+    }
+    table {
+        width: 100%;
+        border-collapse: collapse;
+    }
+    td, th {
+        padding: 10px;
+        border-bottom: 1px solid #ddd;
+        text-align: left;
+    }
+    button {
+        padding: 12px;
+        background: #176b45;
+        color: white;
+        border: none;
+        cursor: pointer;
+    }
+    </style>
+    </head>
+
+    <body>
+
+    <h1>MARKET ALISVERIS FISI</h1>
+    <hr>
+
+    <table>
+    <tr>
+        <th>Urun</th>
+        <th>Adet</th>
+        <th>Tutar</th>
+    </tr>
+
+    {% for urun in urunler %}
+    <tr>
+        <td>{{ urun["ad"] }}</td>
+        <td>{{ urun["adet"] }}</td>
+        <td>{{ "%.2f"|format(urun["fiyat"] * urun["adet"]) }} TL</td>
+    </tr>
+    {% endfor %}
+
+    </table>
+
+    <hr>
+
+    <p>Ara Toplam: {{ "%.2f"|format(toplam) }} TL</p>
+    <p>Indirim: {{ "%.2f"|format(indirim) }} TL</p>
+
+    <h2>Odenecek: {{ "%.2f"|format(odenecek) }} TL</h2>
+
+    <p>Alisverisiniz icin tesekkur ederiz.</p>
+
+    <button onclick="window.print()">Fisi Yazdir</button>
+
+    <br><br>
+    <a href="/">Ana Sayfaya Don</a>
+
+    </body>
+    </html>
+    """
+
+    return render_template_string(
+        fis_html,
+        urunler=market.urunler,
+        toplam=toplam,
+        indirim=indirim,
+        odenecek=odenecek
+    )
+
+
+# PROGRAMI CALISTIRMA
+
+if __name__ == "__main__":
+    app.run(debug=True)
